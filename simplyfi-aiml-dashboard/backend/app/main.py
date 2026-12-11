@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import init_db
-from app.routes import chat, datasets, experiments, models
+from app.routes import chat, datasets, experiments, models, rag
 
 
 @asynccontextmanager
@@ -44,3 +44,4 @@ app.include_router(datasets.router, prefix="/api")
 app.include_router(models.router, prefix="/api")
 app.include_router(experiments.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(rag.router, prefix="/api")

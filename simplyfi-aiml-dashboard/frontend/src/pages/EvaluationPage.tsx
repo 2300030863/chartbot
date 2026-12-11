@@ -116,20 +116,34 @@ export function EvaluationPage({
           {/* Classification Metrics */}
           {evaluation.problem_type === 'classification' && (
             <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 {[
-                  { label: 'Accuracy', value: m.accuracy as number },
-                  { label: 'Precision (Weighted)', value: m.precision as number },
-                  { label: 'Recall (Weighted)', value: m.recall as number },
-                  { label: 'F1-Score (Weighted)', value: m.f1_score as number },
+                  { label: 'Accuracy', value: `${((m.accuracy as number) * 100).toFixed(2)}%` },
+                  { label: 'Precision (W)', value: `${((m.precision as number) * 100).toFixed(2)}%` },
+                  { label: 'Recall (W)', value: `${((m.recall as number) * 100).toFixed(2)}%` },
+                  { label: 'F1-Score (W)', value: `${((m.f1_score as number) * 100).toFixed(2)}%` },
+                  {
+                    label: 'ROC-AUC',
+                    value:
+                      m.roc_auc !== null && m.roc_auc !== undefined
+                        ? Number(m.roc_auc).toFixed(4)
+                        : 'N/A',
+                  },
+                  {
+                    label: `CV (${m.cv_folds ?? 5}-Fold)`,
+                    value:
+                      m.cv_mean !== null && m.cv_mean !== undefined
+                        ? `${(Number(m.cv_mean) * 100).toFixed(1)}%`
+                        : 'N/A',
+                  },
                 ].map((kpi) => (
                   <div
                     key={kpi.label}
                     className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
                   >
                     <p className="text-xs font-medium text-slate-500">{kpi.label}</p>
-                    <p className="mt-1 text-2xl font-bold text-indigo-600 dark:text-indigo-400">
-                      {(kpi.value * 100).toFixed(2)}%
+                    <p className="mt-1 text-xl font-bold text-indigo-600 dark:text-indigo-400">
+                      {kpi.value}
                     </p>
                   </div>
                 ))}

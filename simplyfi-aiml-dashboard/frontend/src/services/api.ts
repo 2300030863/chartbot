@@ -10,6 +10,9 @@ import type {
   OverviewStatsResponse,
   PreprocessRequest,
   PreprocessResponse,
+  RAGIndexResponse,
+  RAGQueryRequest,
+  RAGQueryResponse,
   TrainModelRequest,
   TrainModelResponse,
 } from '../types/api';
@@ -98,5 +101,26 @@ export const api = {
         history,
         experiment_id: experimentId || null,
       }),
+    }),
+
+  uploadRagDataset: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<DatasetMetadata>('/rag/upload', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  buildRagIndex: (datasetId: string) =>
+    request<RAGIndexResponse>(`/rag/index/${datasetId}`, {
+      method: 'POST',
+    }),
+
+  queryRag: (body: RAGQueryRequest) =>
+    request<RAGQueryResponse>('/rag/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     }),
 };

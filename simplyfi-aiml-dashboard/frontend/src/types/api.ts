@@ -53,6 +53,8 @@ export interface DatasetPreviewResponse {
   column_profiles: ColumnProfile[];
   statistical_summary: Record<string, Record<string, number | string | null>>;
   preview_rows: Record<string, number | string | boolean | null>[];
+  outliers?: Record<string, number>;
+  correlation_matrix?: Record<string, Record<string, number | null>>;
 }
 
 export interface DatasetSnapshot {
@@ -98,6 +100,9 @@ export interface TrainModelRequest {
   test_size: number;
   random_state: number;
   hyperparameters: Record<string, unknown>;
+  enable_cv?: boolean;
+  enable_tuning?: boolean;
+  feature_selection_k?: number | null;
 }
 
 export interface TrainModelResponse {
@@ -178,4 +183,50 @@ export interface HealthResponse {
   app: string;
   environment: string;
   groq_configured: boolean;
+}
+
+export interface RAGRetrievedChunk {
+  rank: number;
+  score: number;
+  row_id: string;
+  category: string;
+  programme_applicability: string;
+  verification_status: string;
+  question: string;
+  answer: string;
+  source_name: string;
+  source_url: string;
+  notes: string;
+  chunk_text: string;
+}
+
+export interface RAGQueryRequest {
+  dataset_id: string;
+  question: string;
+  top_k?: number;
+  similarity_threshold?: number;
+  category_filter?: string | null;
+  programme_filter?: string | null;
+  model?: string | null;
+}
+
+export interface RAGQueryResponse {
+  dataset_id: string;
+  dataset_name: string;
+  configured: boolean;
+  answer: string;
+  abstained: boolean;
+  abstention_reason?: string | null;
+  top_score: number;
+  model_used?: string | null;
+  retrieved: RAGRetrievedChunk[];
+  error?: string | null;
+}
+
+export interface RAGIndexResponse {
+  dataset_id: string;
+  dataset_name: string;
+  indexed_rows: number;
+  categories: string[];
+  programmes: string[];
 }

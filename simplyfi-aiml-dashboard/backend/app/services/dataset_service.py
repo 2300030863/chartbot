@@ -205,11 +205,38 @@ def get_dataset_preview(db: Session, dataset_id: str) -> DatasetPreviewResponse:
             str(stat_name): _safe_value(stat_val) for stat_name, stat_val in stats.items()
         }
 
+    # IQR Outlier Detection for numeric columns
+    outliers: Dict[str, int] = {}
+    for col in numeric_cols:
+        series = df[col].dropna()
+        if len(series) >= 4:
+            q1 = series.quantile(0.25)
+            q3 = series.quantile(0.75)
+            iqr = q3 - q1
+            if iqr > 0:
+                lower = q1 - 1.5 * iqr
+                upper = q3 + 1.5 * iqr
+                outliers[str(col)] = int(((series < lower) | (series > upper)).sum())
+            else:
+                outliers[str(col)] = 0
+
+    # Pearson Correlation Matrix for numeric columns (up to 12 columns)
+    correlation_matrix: Dict[str, Dict[str, Any]] = {}
+    if len(numeric_cols) >= 2:
+        corr_df = df[numeric_cols[:12]].corr(method="pearson")
+        for r_col in corr_df.columns:
+            correlation_matrix[str(r_col)] = {
+                str(c_col): _safe_value(corr_df.loc[r_col, c_col])
+                for c_col in corr_df.columns
+            }
+
     return DatasetPreviewResponse(
         metadata=record_to_metadata(record),
         column_profiles=profiles,
         statistical_summary=statistical_summary,
         preview_rows=_df_to_records(df, limit=50),
+        outliers=outliers,
+        correlation_matrix=correlation_matrix,
     )
 
 

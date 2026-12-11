@@ -111,36 +111,36 @@ export function DatasetExplorerPage({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
             <Sparkles className="h-4 w-4 text-indigo-500" />
-            Demo Datasets (Synthetic)
+            Provided Datasets
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Load clearly labelled synthetic datasets to test classification or regression.
+            Load the KLU evaluation queries or knowledge base CSV directly into the explorer.
           </p>
           <div className="mt-4 space-y-2">
             <button
               onClick={() =>
                 handleLoadSample(
-                  'synthetic_learning_classification_demo.csv',
-                  'Learning Classification Demo'
+                  'klu_evaluation_queries.csv',
+                  'KLU Evaluation Queries'
                 )
               }
               disabled={uploading}
               className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <span>Classification Demo (30 rows)</span>
+              <span>KLU Evaluation Queries (150 rows)</span>
               <FileSpreadsheet className="h-4 w-4 text-indigo-500" />
             </button>
             <button
               onClick={() =>
                 handleLoadSample(
-                  'synthetic_housing_regression_demo.csv',
-                  'Housing Regression Demo'
+                  'klu_knowledge_base.csv',
+                  'KLU Knowledge Base'
                 )
               }
               disabled={uploading}
               className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <span>Regression Demo (20 rows)</span>
+              <span>KLU Knowledge Base (63 rows)</span>
               <FileSpreadsheet className="h-4 w-4 text-emerald-500" />
             </button>
           </div>
@@ -310,6 +310,75 @@ export function DatasetExplorerPage({
               </table>
             </div>
           </div>
+
+          {/* Outlier & Correlation Analysis */}
+          {(Object.keys(preview.outliers ?? {}).length > 0 ||
+            Object.keys(preview.correlation_matrix ?? {}).length > 0) && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {Object.keys(preview.outliers ?? {}).length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Outlier Detection (1.5 × IQR Method)
+                  </h3>
+                  <div className="mt-3 space-y-2">
+                    {Object.entries(preview.outliers ?? {}).map(([col, count]) => (
+                      <div
+                        key={col}
+                        className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-800/60"
+                      >
+                        <span className="font-medium text-slate-700 dark:text-slate-200">{col}</span>
+                        <span
+                          className={`font-mono font-semibold ${
+                            count > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {count} outlier(s)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {Object.keys(preview.correlation_matrix ?? {}).length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Pearson Correlation Matrix
+                  </h3>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                          <th className="py-1.5 pr-2">Feature</th>
+                          {Object.keys(preview.correlation_matrix ?? {}).map((c) => (
+                            <th key={c} className="py-1.5 px-2 font-semibold">
+                              {c}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                        {Object.entries(preview.correlation_matrix ?? {}).map(([rCol, vals]) => (
+                          <tr key={rCol}>
+                            <td className="py-1.5 pr-2 font-semibold text-slate-700 dark:text-slate-200">
+                              {rCol}
+                            </td>
+                            {Object.keys(preview.correlation_matrix ?? {}).map((cCol) => (
+                              <td key={cCol} className="py-1.5 px-2 font-mono">
+                                {vals[cCol] !== null && vals[cCol] !== undefined
+                                  ? Number(vals[cCol]).toFixed(2)
+                                  : '—'}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Data Preview Table */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

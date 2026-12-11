@@ -11,6 +11,7 @@ from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.feature_selection import SelectKBest, f_classif, f_regression
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import (
@@ -23,9 +24,10 @@ from sklearn.metrics import (
     precision_score,
     r2_score,
     recall_score,
+    roc_auc_score,
     silhouette_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV, cross_val_score, train_test_split
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, OneHotEncoder, StandardScaler
@@ -218,6 +220,10 @@ def _extract_feature_importances(
         else:
             names = feature_names_fallback
 
+        if "selector" in pipeline.named_steps:
+            support = pipeline.named_steps["selector"].get_support()
+            names = [n for n, keep in zip(names, support) if keep]
+
         importances = None
         if hasattr(model, "feature_importances_"):
             importances = model.feature_importances_
@@ -236,6 +242,77 @@ def _extract_feature_importances(
         return items[:12]
     except Exception:
         return None
+
+
+def _build_pipeline(
+    preprocessor: ColumnTransformer,
+    estimator: Any,
+    problem_type: str,
+    feature_selection_k: Optional[int],
+) -> Pipeline:
+    steps: List[Tuple[str, Any]] = [("preprocessor", preprocessor)]
+    if feature_selection_k and problem_type in ("classification", "regression"):
+        score_func = f_classif if problem_type == "classification" else f_regression
+        steps.append(("selector", SelectKBest(score_func=score_func, k=feature_selection_k)))
+    steps.append(("model", estimator))
+    return Pipeline(steps=steps)
+
+
+def _get_param_grid(algorithm: str) -> Dict[str, List[Any]]:
+    grids: Dict[str, Dict[str, List[Any]]] = {
+        "logistic_regression": {"model__C": [0.1, 1.0, 10.0]},
+        "decision_tree": {"model__max_depth": [3, 5, 10, None]},
+        "random_forest": {"model__n_estimators": [50, 100], "model__max_depth": [5, None]},
+        "knn": {"model__n_neighbors": [3, 5, 7]},
+        "svm": {"model__C": [0.5, 1.0, 5.0], "model__kernel": ["rbf", "linear"]},
+    }
+    return grids.get(algorithm, {})
+
+
+def _fit_with_cv_and_tuning(
+    pipeline: Pipeline,
+    X_train: pd.DataFrame,
+    y_train: Any,
+    req: TrainModelRequest,
+) -> Tuple[Pipeline, Dict[str, Any]]:
+    extra: Dict[str, Any] = {}
+    if req.problem_type == "classification":
+        min_class = int(np.min(np.bincount(y_train)))
+        cv_folds = min(5, len(X_train), min_class)
+    else:
+        cv_folds = min(5, len(X_train))
+
+    scoring = "accuracy" if req.problem_type == "classification" else "r2"
+
+    # Clamp SelectKBest k to available transformed feature count if needed
+    if "selector" in pipeline.named_steps:
+        n_transformed = pipeline.named_steps["preprocessor"].fit_transform(X_train).shape[1]
+        pipeline.named_steps["selector"].k = min(req.feature_selection_k or n_transformed, n_transformed)
+
+    grid = _get_param_grid(req.algorithm) if req.enable_tuning else {}
+    if req.enable_tuning and grid and cv_folds >= 2:
+        # Filter n_neighbors grid values to stay < train fold size
+        if "model__n_neighbors" in grid:
+            max_k = max(1, len(X_train) - max(1, len(X_train) // cv_folds) - 1)
+            grid["model__n_neighbors"] = [k for k in grid["model__n_neighbors"] if k <= max_k] or [1]
+        gs = GridSearchCV(pipeline, grid, cv=cv_folds, scoring=scoring, n_jobs=1)
+        gs.fit(X_train, y_train)
+        fitted = gs.best_estimator_
+        extra["best_params"] = {k.replace("model__", ""): v for k, v in gs.best_params_.items()}
+        extra["cv_mean"] = round(float(gs.best_score_), 4)
+        extra["cv_folds"] = cv_folds
+        return fitted, extra
+
+    pipeline.fit(X_train, y_train)
+    if req.enable_cv and cv_folds >= 2:
+        try:
+            cv_scores = cross_val_score(pipeline, X_train, y_train, cv=cv_folds, scoring=scoring)
+            extra["cv_mean"] = round(float(np.mean(cv_scores)), 4)
+            extra["cv_std"] = round(float(np.std(cv_scores)), 4)
+            extra["cv_folds"] = cv_folds
+        except Exception:
+            pass
+    return pipeline, extra
 
 
 def train_and_evaluate(db: Session, req: TrainModelRequest) -> TrainModelResponse:
@@ -346,14 +423,30 @@ def train_and_evaluate(db: Session, req: TrainModelRequest) -> TrainModelRespons
                 req.random_state,
                 len(X_train),
             )
-            pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", estimator)])
-            pipeline.fit(X_train, y_train)
+            pipeline = _build_pipeline(
+                preprocessor, estimator, req.problem_type, req.feature_selection_k
+            )
+            pipeline, cv_extra = _fit_with_cv_and_tuning(pipeline, X_train, y_train, req)
             y_pred = pipeline.predict(X_test)
 
             acc = round(float(accuracy_score(y_test, y_pred)), 4)
             prec = round(float(precision_score(y_test, y_pred, average="weighted", zero_division=0)), 4)
             rec = round(float(recall_score(y_test, y_pred, average="weighted", zero_division=0)), 4)
             f1 = round(float(f1_score(y_test, y_pred, average="weighted", zero_division=0)), 4)
+
+            roc_auc: Optional[float] = None
+            try:
+                if hasattr(pipeline, "predict_proba"):
+                    proba = pipeline.predict_proba(X_test)
+                    if proba.shape[1] == 2 and len(np.unique(y_test)) == 2:
+                        roc_auc = round(float(roc_auc_score(y_test, proba[:, 1])), 4)
+                    elif proba.shape[1] > 2 and len(np.unique(y_test)) == proba.shape[1]:
+                        roc_auc = round(
+                            float(roc_auc_score(y_test, proba, multi_class="ovr", average="weighted")),
+                            4,
+                        )
+            except Exception:
+                roc_auc = None
 
             cm = confusion_matrix(y_test, y_pred).tolist()
             report = classification_report(
@@ -368,6 +461,8 @@ def train_and_evaluate(db: Session, req: TrainModelRequest) -> TrainModelRespons
                 "precision": prec,
                 "recall": rec,
                 "f1_score": f1,
+                "roc_auc": roc_auc,
+                **cv_extra,
                 "confusion_matrix": cm,
                 "labels": class_labels,
                 "classification_report": report,
@@ -402,8 +497,10 @@ def train_and_evaluate(db: Session, req: TrainModelRequest) -> TrainModelRespons
                 req.random_state,
                 len(X_train),
             )
-            pipeline = Pipeline(steps=[("preprocessor", preprocessor), ("model", estimator)])
-            pipeline.fit(X_train, y_train)
+            pipeline = _build_pipeline(
+                preprocessor, estimator, req.problem_type, req.feature_selection_k
+            )
+            pipeline, cv_extra = _fit_with_cv_and_tuning(pipeline, X_train, y_train, req)
             y_pred = pipeline.predict(X_test)
 
             mae = round(float(mean_absolute_error(y_test, y_pred)), 4)
@@ -426,6 +523,7 @@ def train_and_evaluate(db: Session, req: TrainModelRequest) -> TrainModelRespons
                 "mse": mse,
                 "rmse": rmse,
                 "r2_score": r2,
+                **cv_extra,
                 "actual_vs_predicted": actual_vs_predicted,
                 "feature_importances": _extract_feature_importances(pipeline, req.feature_columns),
             }

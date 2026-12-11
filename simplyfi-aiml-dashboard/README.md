@@ -24,12 +24,14 @@ flowchart LR
 ## Key Features
 
 1. **Overview Dashboard**: Live KPIs (datasets processed, experiments run, best classifier accuracy, average training duration), activity & model comparison charts, and recent experiments from SQLite.
-2. **Dataset Explorer**: CSV upload with type/size validation, synthetic demo dataset loaders, missing value & duplicate detection, column schema, `df.describe(include="all")` summary, preview table, and CSV download.
+2. **Dataset Explorer**: CSV upload with type/size validation, KLU dataset loaders, missing value & duplicate detection, **1.5×IQR outlier detection**, **Pearson correlation matrix**, column schema, `df.describe(include="all")` summary, preview table, and CSV download.
 3. **Data Preprocessing**: Missing value handling (drop, mean, median, mode), duplicate removal, `StandardScaler` / `MinMaxScaler`, `LabelEncoder` / One-Hot Encoding, train/test split verification, and before-and-after comparison.
-4. **ML Model Lab**: Train real Scikit-learn models (**Linear Regression, Logistic Regression, Decision Tree, Random Forest, KNN, SVM, K-Means**) with automatic `ColumnTransformer` pipelines, hyperparameter controls, and input validation.
-5. **Model Evaluation**: Classification (Accuracy, Precision, Recall, F1-score, Confusion Matrix, Classification Report), Regression (MAE, MSE, RMSE, R², Actual vs Predicted chart), Clustering (Silhouette Score, Inertia, Cluster Distribution, 2D PCA Scatter), and Feature Importances.
+4. **ML Model Lab**: Train real Scikit-learn models (**Linear Regression, Logistic Regression, Decision Tree, Random Forest, KNN, SVM, K-Means**) with leak-free `ColumnTransformer` pipelines (fitted strictly on `X_train`), **K-Fold Cross-Validation**, optional **`GridSearchCV` hyperparameter tuning**, and **`SelectKBest` feature selection**.
+5. **Model Evaluation**: Classification (Accuracy, Precision, Recall, F1-score, **ROC-AUC**, **CV Score**, Confusion Matrix, Classification Report), Regression (MAE, MSE, RMSE, R², Actual vs Predicted chart), Clustering (Silhouette Score, Inertia, Cluster Distribution, 2D PCA Scatter), and Feature Importances.
 6. **Data Visualization**: Interactive histograms, 2D scatter plots, and categorical frequency bar charts.
-7. **AI/ML Chat Assistant**: Optional Groq-powered assistant with syntax-highlighted Python code blocks, suggested ML/DL/NLP questions, and active experiment context injection. Displays a clear configuration guide when `GROQ_API_KEY` is not set.
+7. **Dataset-Grounded RAG & AI/ML Chat Assistant**:
+   - **Dataset RAG Chat (FAISS + SentenceTransformers + Groq)**: Upload CSV/JSON datasets, embed records with `all-MiniLM-L6-v2` (`normalize_embeddings=True`), index in `FAISS IndexFlatIP`, filter by Category/Programme, and enforce a two-stage abstention guardrail (Similarity Gate + Strict System Prompt) returning `"I could not find this information in the provided dataset."` when unsupported.
+   - **General AI/ML Chat**: Optional Groq-powered assistant with syntax-highlighted Python code blocks and active experiment context injection.
 8. **Experiment History**: Persistent SQLite history with search/filtering and cross-model comparison charts.
 9. **Documentation & Settings**: Built-in algorithm reference, dark/light theme toggle, and backend health diagnostics.
 
@@ -136,6 +138,9 @@ npm run build
 | `GET` | `/api/experiments` | List all saved experiments |
 | `GET` | `/api/experiments/{id}` | Get full experiment details |
 | `POST` | `/api/chat` | Send a prompt to the optional Groq AI assistant |
+| `POST` | `/api/rag/upload` | Upload CSV/JSON dataset and build FAISS vector index |
+| `POST` | `/api/rag/index/{id}` | Build/rebuild FAISS index for an existing dataset |
+| `POST` | `/api/rag/query` | Run semantic search + two-stage grounded RAG query |
 
 ---
 

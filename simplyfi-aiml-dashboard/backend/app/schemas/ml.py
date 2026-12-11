@@ -23,6 +23,9 @@ class TrainModelRequest(BaseModel):
     test_size: float = Field(default=0.2, ge=0.1, le=0.5)
     random_state: int = Field(default=42, ge=0, le=99999)
     hyperparameters: Dict[str, Any] = Field(default_factory=dict)
+    enable_cv: bool = True
+    enable_tuning: bool = False
+    feature_selection_k: Optional[int] = Field(default=None, ge=1, le=500)
 
 
 class TrainModelResponse(BaseModel):

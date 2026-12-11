@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 10
 
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
 
     storage_dir: Path = BASE_DIR / "storage"
     datasets_dir: Path = BASE_DIR / "storage" / "datasets"

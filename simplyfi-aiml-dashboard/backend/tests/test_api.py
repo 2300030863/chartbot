@@ -233,3 +233,85 @@ def test_chat_unconfigured_fallback():
     data = resp.json()
     assert data["configured"] is False
     assert "GROQ_API_KEY" in data["reply"]
+
+
+def test_ml_cv_tuning_roc_auc_and_outliers():
+    reg_ds = client.post(
+        "/api/datasets/upload",
+        files={"file": ("reg_cv.csv", io.BytesIO(REGRESSION_CSV.encode()), "text/csv")},
+    ).json()
+    preview = client.get(f"/api/datasets/{reg_ds['id']}/preview").json()
+    assert "outliers" in preview
+    assert "correlation_matrix" in preview
+    assert "sqft" in preview["correlation_matrix"]
+
+    cls_ds = client.post(
+        "/api/datasets/upload",
+        files={"file": ("cls_cv.csv", io.BytesIO(SAMPLE_CSV.encode()), "text/csv")},
+    ).json()
+    train_res = client.post(
+        "/api/models/train",
+        json={
+            "dataset_id": cls_ds["id"],
+            "problem_type": "classification",
+            "algorithm": "logistic_regression",
+            "target_column": "passed",
+            "feature_columns": ["hours", "attendance", "mode"],
+            "test_size": 0.2,
+            "random_state": 42,
+            "enable_cv": True,
+            "enable_tuning": True,
+            "feature_selection_k": 3,
+        },
+    )
+    assert train_res.status_code == 200
+    metrics = train_res.json()["metrics"]
+    assert "cv_mean" in metrics
+    assert "best_params" in metrics
+    assert "roc_auc" in metrics
+
+
+def test_rag_upload_index_retrieval_and_abstention():
+    kb_path = Path(__file__).resolve().parent.parent.parent / "sample_datasets" / "klu_knowledge_base.csv"
+    with open(kb_path, "rb") as f:
+        up = client.post("/api/rag/upload", files={"file": ("klu_kb.csv", f, "text/csv")})
+    assert up.status_code == 200
+    ds_id = up.json()["id"]
+
+    # Direct factual & paraphrased queries should retrieve matching IDs above threshold
+    in_domain_cases = [
+        ("Is the INR 5,000 hostel registration fee at KL University refundable?", "KLEF_C049"),
+        ("What was the highest domestic and international CTC at KL University in 2024-25?", "KLEF_C003"),
+        ("How many books can a regular 2nd year B.Tech student borrow from the KLU library?", "KLEF_C055"),
+        ("Which Japanese employers have hired KLU graduates?", "KLEF_C035"),
+        ("What is the annual tuition for self-sponsored international students in B.Tech CSE at KLEF?", "KLEF_C043"),
+    ]
+    for q, expected_id in in_domain_cases:
+        res = client.post(
+            "/api/rag/query",
+            json={"dataset_id": ds_id, "question": q, "top_k": 3, "similarity_threshold": 0.50},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["abstained"] is False
+        assert body["top_score"] >= 0.50
+        retrieved_ids = [r["row_id"] for r in body["retrieved"]]
+        assert expected_id in retrieved_ids
+
+    # Out-of-dataset trap & unrelated questions must trigger Stage 1 abstention
+    trap_cases = [
+        "What is the exact Wi-Fi bandwidth speed inside the Tulip Girls Hostel at KLU?",
+        "How many offers did OpenAI make during KL University's 2026 campus drive?",
+        "What is the exact hostel mess menu for Tuesday lunch at Vaddeswaram boys hostel?",
+        "Who won the FIFA World Cup in 2022?",
+        "What is the recipe for chocolate chip cookies?",
+    ]
+    for q in trap_cases:
+        res = client.post(
+            "/api/rag/query",
+            json={"dataset_id": ds_id, "question": q, "top_k": 3, "similarity_threshold": 0.50},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["abstained"] is True
+        assert body["answer"] == "I could not find this information in the provided dataset."

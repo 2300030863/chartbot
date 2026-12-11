@@ -32,6 +32,8 @@ class DatasetPreviewResponse(BaseModel):
     column_profiles: List[ColumnProfile]
     statistical_summary: Dict[str, Dict[str, Any]]
     preview_rows: List[Dict[str, Any]]
+    outliers: Dict[str, int] = {}
+    correlation_matrix: Dict[str, Dict[str, Optional[float]]] = {}
 
 
 class PreprocessRequest(BaseModel):

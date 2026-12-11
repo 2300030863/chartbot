@@ -137,8 +137,13 @@ export function App() {
 
           {activeSection === 'chat' && (
             <ChatAssistantPage
+              datasets={datasets}
+              activeDataset={activeDataset}
+              onSelectDataset={setActiveDataset}
+              onDatasetCreated={handleDatasetCreated}
               experiments={experiments}
               initialExperimentId={chatExperimentId}
+              onNotify={notify}
             />
           )}
 

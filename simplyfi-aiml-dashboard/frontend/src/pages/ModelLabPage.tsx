@@ -62,6 +62,9 @@ export function ModelLabPage({
   const [cParam, setCParam] = useState<number>(1.0);
   const [kernel, setKernel] = useState<string>('rbf');
   const [nClusters, setNClusters] = useState<number>(3);
+  const [enableCv, setEnableCv] = useState<boolean>(true);
+  const [enableTuning, setEnableTuning] = useState<boolean>(false);
+  const [featureSelectionK, setFeatureSelectionK] = useState<string>('');
 
   const [training, setTraining] = useState(false);
   const [lastResult, setLastResult] = useState<TrainModelResponse | null>(null);
@@ -161,6 +164,9 @@ export function ModelLabPage({
         test_size: testSize,
         random_state: randomState,
         hyperparameters,
+        enable_cv: enableCv,
+        enable_tuning: enableTuning,
+        feature_selection_k: featureSelectionK ? Number(featureSelectionK) : null,
       });
       setLastResult(res);
       onTrained(res);
@@ -454,6 +460,42 @@ export function ModelLabPage({
                   onChange={(e) => setNClusters(Number(e.target.value))}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
+              </div>
+            )}
+
+            {problemType !== 'clustering' && (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={enableCv}
+                    onChange={(e) => setEnableCv(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-indigo-600"
+                  />
+                  Enable K-Fold Cross-Validation (Train Split Only)
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={enableTuning}
+                    onChange={(e) => setEnableTuning(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-indigo-600"
+                  />
+                  Hyperparameter Tuning (GridSearchCV)
+                </label>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500">
+                    SelectKBest Feature Selection (optional top-K)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="All features"
+                    value={featureSelectionK}
+                    onChange={(e) => setFeatureSelectionK(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
               </div>
             )}
 
